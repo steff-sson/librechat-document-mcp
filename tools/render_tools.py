@@ -259,15 +259,22 @@ def _check_base_url(base_url: str | None) -> str | None:
     return base_url
 
 
-def _render(pdf_html: str, base_url: str | None) -> tuple[bytes, int]:
-    """Rendert im Thread mit Zeitlimit. WeasyPrint selbst kennt kein Timeout."""
+def _render(
+    pdf_html: str, base_url: str | None, user_sheets: list[str] | None = None
+) -> tuple[bytes, int]:
+    """Rendert im Thread mit Zeitlimit. WeasyPrint selbst kennt kein Timeout.
+
+    user_sheets landen im User-Origin und verlieren gegen jedes Autor-CSS aus
+    dem Dokument - genau die gewuenschte Rangfolge.
+    """
 
     def work():
-        from weasyprint import HTML
+        from weasyprint import CSS, HTML
 
+        sheets = [CSS(string=sheet) for sheet in (user_sheets or []) if sheet]
         document = HTML(
             string=pdf_html, base_url=base_url, url_fetcher=_guard_fetcher
-        ).render()
+        ).render(stylesheets=sheets)
         data = document.write_pdf()
         return data, len(document.pages)
 
@@ -314,15 +321,13 @@ def html_to_pdf(
     )
     font = _normalize_font_size(font_size)
 
-    head_css = "\n".join(
-        part
-        for part in (
-            _base_css(),
-            _house_css(),
-            _page_css(size_value, marg, font, landscape),
-        )
-        if part
-    )
+    # Rangfolge ueber CSS-Origins, nicht ueber Cascade Layers: WeasyPrint < 67
+    # verwirft @layer stillschweigend ("Unknown rule"). Base und Haus-CSS gehen
+    # als User-Stylesheets mit, Parameter- und Aufrufer-CSS als Autor-<style> im
+    # Dokument. Autor schlaegt User unabhaengig von der Spezifitaet - damit
+    # gewinnt "tr { border-bottom: 0.5pt }" gegen "table tr { border-top }"
+    # aus dem Haus-CSS.
+    head_css = _page_css(size_value, marg, font, landscape)
     tail_css = "\n".join(p for p in (css_file_css, css) if p and p.strip())
 
     doc = build_document(html, title=title, head_css=head_css, tail_css=tail_css)
@@ -332,7 +337,8 @@ def html_to_pdf(
             f"HTML ist groesser als {MAX_HTML_BYTES // 1024} KB. "
             "Inhalt aufteilen oder Bilder verkleinern."
         )
-    return _render(doc, _check_base_url(base_url))
+    user_sheets = [sheet for sheet in (_base_css(), _house_css()) if sheet]
+    return _render(doc, _check_base_url(base_url), user_sheets)
 
 
 # --------------------------------------------------------------------------

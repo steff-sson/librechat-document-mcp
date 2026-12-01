@@ -256,6 +256,15 @@ Das CSS wird geschichtet, jede Stufe darf die vorige überschreiben:
 3. `<style>` im übergebenen HTML
 4. `css` / `css_file` – gewinnt gegen alles außer Inline-Styles
 
+Die Stufen 1 und 2 gehen als eigene Stylesheets in den **User-Origin**, die
+Stufen 3 und 4 als `<style>` ins Dokument (**Autor-Origin**). Autor schlägt User
+unabhängig von der Spezifität: `tr { border-bottom: 0.5pt }` schlägt auch das
+spezifischere `table tr { border-top }` aus dem Haus-CSS.
+
+Haus-Look abschalten: Umgebungsvariable `TOOLBOX_HOUSE_CSS` leeren. Die
+Basis- und Haus-Sheets dürfen kein `!important` enthalten – ein `!important`
+im User-Origin wäre für Aufrufer-CSS unschlagbar.
+
 Unterstützt wird, was WeasyPrint nativ kann: `@page`, `page-break-*`,
 `border-collapse`, `table-layout: fixed`, `@bottom-center { content: counter(page) }`.
 `<a href>` wird zur klickbaren PDF-Link-Annotation – nachprüfbar über `pdf_links`.

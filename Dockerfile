@@ -36,7 +36,7 @@ RUN pip install --no-cache-dir \
         "openpyxl>=3.1,<4" \
         "pymupdf>=1.24,<2" \
         "lxml>=5,<7" \
-        "weasyprint>=62,<67"
+        "weasyprint>=68,<71"
 
 WORKDIR /opt/toolbox
 COPY server.py /opt/toolbox/server.py
