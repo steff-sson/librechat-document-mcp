@@ -14,6 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         poppler-utils \
         fonts-dejavu-core \
         fonts-liberation \
+        fonts-crosextra-carlito \
         ca-certificates \
         libxml2 \
         libxslt1.1 \
@@ -41,6 +42,8 @@ WORKDIR /opt/toolbox
 COPY server.py /opt/toolbox/server.py
 COPY tools/ /opt/toolbox/tools/
 COPY assets/ /opt/toolbox/assets/
+# Calibri -> Carlito (metrisch identisch), damit fremdes CSS richtig sitzt.
+COPY assets/local.conf /etc/fonts/local.conf
 
 # Fontcache ins Image legen: der Container laeuft mit read_only-Root.
 RUN fc-cache -f

@@ -27,6 +27,10 @@ _HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS_DIR = os.environ.get("TOOLBOX_ASSETS", os.path.join(_HERE, "assets"))
 BASE_CSS_PATH = os.path.join(ASSETS_DIR, "print-base.css")
 
+# Haus-CSS: der verbindliche Look. Leerer Wert schaltet die Schicht ab.
+HOUSE_CSS_NAME = os.environ.get("TOOLBOX_HOUSE_CSS", "print-gew.css").strip()
+HOUSE_CSS_PATH = os.path.join(ASSETS_DIR, HOUSE_CSS_NAME) if HOUSE_CSS_NAME else ""
+
 # Ohne Eintrag hier laedt WeasyPrint KEINE externen Ressourcen. Die Toolbox
 # haengt in einem internen Netz; ungefiltertes Nachladen waere ein SSRF-Weg
 # in alles, was von dort erreichbar ist.
@@ -70,6 +74,18 @@ def _base_css() -> str:
             return fh.read()
     except OSError as exc:
         raise ToolError(f"Basis-Stylesheet fehlt ({BASE_CSS_PATH}): {exc}")
+
+
+def _house_css() -> str:
+    """Haus-CSS. Fehlt die Datei, wird ohne sie weitergearbeitet (mit Warnung)."""
+    if not HOUSE_CSS_PATH:
+        return ""
+    try:
+        with open(HOUSE_CSS_PATH, encoding="utf-8") as fh:
+            return fh.read()
+    except OSError:
+        log.warning("Haus-CSS nicht lesbar: %s", HOUSE_CSS_PATH)
+        return ""
 
 
 def normalize_page_size(page_size: str | None, landscape: bool = False) -> str:
@@ -124,12 +140,21 @@ def _normalize_font_size(font_size: str | None) -> str | None:
 
 
 def _page_css(
-    page_size: str, margin: str, font_size: str | None, landscape: bool
+    page_size: str | None, margin: str | None, font_size: str | None, landscape: bool
 ) -> str:
-    rules = [f"@page {{ size: {page_size}; margin: {margin}; }}"]
-    if landscape:
-        # nur fuer den Fall, dass page_size selbst schon 'landscape' traegt
-        rules.append("@page { size: landscape; }")
+    """Nur setzen, was ausdruecklich gewuenscht ist.
+
+    Alles andere bleibt dem Haus-CSS ueberlassen. Sonst wuerde ein Parameter-
+    @page die Gestaltung ueberschreiben, die im Stylesheet definiert ist.
+    """
+    decls = []
+    if page_size:
+        decls.append(f"size: {page_size}{' landscape' if landscape else ''}")
+    if margin:
+        decls.append(f"margin: {margin}")
+    rules = []
+    if decls:
+        rules.append("@page { " + "; ".join(decls) + "; }")
     if font_size:
         rules.append(f"body {{ font-size: {font_size}; }}")
     return "\n".join(rules)
@@ -274,15 +299,28 @@ def html_to_pdf(
     if not html or not html.strip():
         raise ToolError("html ist leer.")
 
-    size = normalize_page_size(page_size, landscape)
-    size_value = size.replace(" landscape", "")
-    real_landscape = "landscape" in size
-    marg = normalize_margin(margin)
+    size_value = None
+    if page_size and str(page_size).strip():
+        size = normalize_page_size(page_size, landscape)
+        landscape = "landscape" in size
+        size_value = size.replace(" landscape", "")
+    elif landscape:
+        size_value = "A4"
+
+    marg = (
+        normalize_margin(margin)
+        if margin is not None and str(margin).strip()
+        else None
+    )
     font = _normalize_font_size(font_size)
 
     head_css = "\n".join(
         part
-        for part in (_base_css(), _page_css(size_value, marg, font, real_landscape))
+        for part in (
+            _base_css(),
+            _house_css(),
+            _page_css(size_value, marg, font, landscape),
+        )
         if part
     )
     tail_css = "\n".join(p for p in (css_file_css, css) if p and p.strip())

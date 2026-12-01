@@ -113,3 +113,10 @@ hr {
   border-top: 0.5pt solid #999999;
   margin: 3mm 0;
 }
+
+/* Rueckfall, falls weder Parameter noch Haus-CSS einen Rand setzen.
+   Wird von spaeteren Schichten ueberschrieben. */
+@page {
+  size: A4;
+  margin: 15mm;
+}
