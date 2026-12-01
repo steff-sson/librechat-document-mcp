@@ -151,6 +151,7 @@ def _md_to_pdf(
     margin: str | None = None,
     font_size: str | None = None,
     landscape: bool = False,
+    style: str = "haus",
 ) -> tuple[bytes, int]:
     """Markdown -> HTML (pandoc) -> PDF (WeasyPrint).
 
@@ -168,6 +169,7 @@ def _md_to_pdf(
         margin=margin,
         font_size=font_size,
         landscape=landscape,
+        style=style,
     )
 
 

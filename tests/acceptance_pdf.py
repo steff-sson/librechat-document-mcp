@@ -12,6 +12,11 @@ import pymupdf
 
 from tools import pdf_tools, render_tools
 
+# Dies ist ein ENGINE-Test: er prueft, was WeasyPrint selbst kann. Der Haus-Look
+# wuerde mit "table td { border: 1px }" die 0.5pt-Zeilenlinien ueber die
+# border-collapse-Aufloesung verdraengen. Deshalb hier bewusst ohne Haus-Schicht.
+render_tools._house_css = lambda: ""
+
 MM = 72 / 25.4
 
 CSS = """

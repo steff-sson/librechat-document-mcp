@@ -400,6 +400,7 @@ def html_to_pdf(
     landscape: bool = False,
     base_url: str | None = None,
     title: str | None = None,
+    style: str = "haus",
 ) -> str:
     """Erzeugt ein PDF aus HTML ueber eine echte Layout-Engine (WeasyPrint).
 
@@ -414,6 +415,9 @@ def html_to_pdf(
     font_size: z. B. "9pt" (setzt die Grundschrift des Textkoerpers).
     base_url: Basis fuer relative Pfade. Nur freigegebene Hosts
               (TOOLBOX_ASSET_HOSTS); sonst Bilder als data:-URI einbetten.
+    style: "haus" = verbindlicher Haus-Look (Standard), "plain" = nur technische
+           Grundlage. "plain" nutzen, wenn eigenes CSS die Tabellenraender
+           vollstaendig selbst bestimmt.
 
     Wirksam ist alles, was WeasyPrint kann: @page, page-break-*, border-collapse,
     table-layout: fixed, <a href> wird zur klickbaren PDF-Link-Annotation.
@@ -428,6 +432,7 @@ def html_to_pdf(
         landscape=landscape,
         base_url=base_url,
         title=title,
+        style=style,
     )
     return _result_file(
         pdf, pdf_tools_result_name(filename), "application/pdf", {"pages": pages}
@@ -445,6 +450,7 @@ def md_to_pdf(
     margin: str | None = None,
     font_size: str | None = None,
     landscape: bool = False,
+    style: str = "haus",
 ) -> str:
     """Erzeugt ein PDF aus Markdown, mit voller CSS-Kontrolle.
 
@@ -455,6 +461,7 @@ def md_to_pdf(
 
     css / css_file: eigene Gestaltung. css="tabelle tr { border-bottom: 0.5pt solid #999 }"
     margin: "15mm" | "10mm 15mm" (Standard 15mm). font_size: "9pt".
+    style: "haus" (Standard) oder "plain" - siehe html_to_pdf.
     """
     pdf, pages = pdf_tools._md_to_pdf(
         markdown,
@@ -465,6 +472,7 @@ def md_to_pdf(
         margin=margin,
         font_size=font_size,
         landscape=landscape,
+        style=style,
     )
     return _result_file(
         pdf, pdf_tools_result_name(filename), "application/pdf", {"pages": pages}

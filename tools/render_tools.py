@@ -76,6 +76,18 @@ def _base_css() -> str:
         raise ToolError(f"Basis-Stylesheet fehlt ({BASE_CSS_PATH}): {exc}")
 
 
+def normalize_style(style: str | None) -> bool:
+    """True = Haus-Look an, False = nur technische Grundlage."""
+    value = (style or "haus").strip().lower()
+    if value in ("haus", "house", "default", "standard"):
+        return True
+    if value in ("plain", "none", "off", "basis"):
+        return False
+    raise ToolError(
+        f"style '{style}' ist ungueltig. Erlaubt: 'haus' (Standard) oder 'plain'."
+    )
+
+
 def _house_css() -> str:
     """Haus-CSS. Fehlt die Datei, wird ohne sie weitergearbeitet (mit Warnung)."""
     if not HOUSE_CSS_PATH:
@@ -301,6 +313,7 @@ def html_to_pdf(
     landscape: bool = False,
     base_url: str | None = None,
     title: str | None = None,
+    style: str = "haus",
 ) -> tuple[bytes, int]:
     """HTML + CSS -> (PDF-Bytes, Seitenzahl)."""
     if not html or not html.strip():
@@ -337,7 +350,8 @@ def html_to_pdf(
             f"HTML ist groesser als {MAX_HTML_BYTES // 1024} KB. "
             "Inhalt aufteilen oder Bilder verkleinern."
         )
-    user_sheets = [sheet for sheet in (_base_css(), _house_css()) if sheet]
+    house = _house_css() if normalize_style(style) else ""
+    user_sheets = [sheet for sheet in (_base_css(), house) if sheet]
     return _render(doc, _check_base_url(base_url), user_sheets)
 
 

@@ -76,6 +76,23 @@ def main() -> int:
     check("kein Ueberlauf aus der Seite", not overflow, f"{len(overflow)} Spans ausserhalb")
 
     doc.close()
+
+    # Opt-Out muss die Haus-Schicht wirklich abschalten
+    plain_pdf, _ = render_tools.html_to_pdf(DOC, style="plain")
+    plain_doc = pymupdf.open(stream=plain_pdf, filetype="pdf")
+    plain_fonts = {
+        s["font"]
+        for b in plain_doc[0].get_text("dict")["blocks"]
+        for l in b.get("lines", [])
+        for s in l["spans"]
+    }
+    plain_doc.close()
+    check(
+        "style=plain schaltet Haus-Look ab",
+        not any("Carlito" in f for f in plain_fonts),
+        f"fonts={sorted(plain_fonts)}",
+    )
+
     print(json.dumps({"ok": not failures, "fehler": failures}, ensure_ascii=False))
     return 0 if not failures else 1
 
