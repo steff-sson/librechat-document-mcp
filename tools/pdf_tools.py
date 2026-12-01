@@ -55,6 +55,7 @@ def _read_pdf(data: bytes, pages: str | None) -> dict:
                     "page": i + 1,
                     "chars": len(text.strip()),
                     "images": images,
+                    "links": len(_page_links(page)),
                     "width": round(page.rect.width, 1),
                     "height": round(page.rect.height, 1),
                     "text": text[:8000],
@@ -141,60 +142,76 @@ def _render_pages(data: bytes, pages: str | None, dpi: int) -> list[tuple[int, b
         doc.close()
 
 
-def _md_to_pdf(markdown: str, title: str | None) -> bytes:
-    """Markdown -> DOCX (pandoc) -> PDF (LibreOffice). Kein LaTeX noetig."""
-    workdir = tempfile.mkdtemp(prefix="md-pdf-")
+def _md_to_pdf(
+    markdown: str,
+    title: str | None = None,
+    css: str | None = None,
+    css_file_css: str | None = None,
+    page_size: str = "A4",
+    margin: str | None = None,
+    font_size: str | None = None,
+    landscape: bool = False,
+) -> tuple[bytes, int]:
+    """Markdown -> HTML (pandoc) -> PDF (WeasyPrint).
+
+    Der fruehere Umweg pandoc -> DOCX -> LibreOffice ist entfallen: dabei gingen
+    Tabellenstruktur, Zeilenlinien und jedes CSS verloren.
+    """
+    from tools import render_tools
+
+    return render_tools.markdown_to_pdf(
+        markdown,
+        title=title,
+        css=css,
+        css_file_css=css_file_css,
+        page_size=page_size,
+        margin=margin,
+        font_size=font_size,
+        landscape=landscape,
+    )
+
+
+_LINK_KINDS = {1: "goto", 2: "uri", 3: "launch", 4: "named", 5: "gotor"}
+
+
+def _page_links(page) -> list[dict]:
+    """Link-Annotationen einer Seite lesbar machen (PyMuPDF, kein pypdf noetig)."""
+    out = []
+    for link in page.get_links():
+        item = {
+            "kind": _LINK_KINDS.get(link.get("kind"), str(link.get("kind"))),
+            "rect": [round(v, 1) for v in (link.get("from") or ())],
+        }
+        if link.get("uri"):
+            item["uri"] = link["uri"]
+        if link.get("page") is not None:
+            item["target_page"] = link["page"] + 1
+        if link.get("file"):
+            item["file"] = link["file"]
+        if link.get("nameddest"):
+            item["nameddest"] = link["nameddest"]
+        out.append(item)
+    return out
+
+
+def _pdf_links(data: bytes, max_links: int = 500) -> dict:
+    """Alle Link-Annotationen inkl. Position. Ersetzt die Sichtpruefung im Chat."""
+    doc = _open_pdf(data)
     try:
-        md_path = os.path.join(workdir, "input.md")
-        with open(md_path, "w", encoding="utf-8") as fh:
-            fh.write(markdown)
-
-        cmd = ["pandoc", "input.md", "-o", "input.docx", "--from", "markdown"]
-        if title:
-            cmd += ["--metadata", f"title={title}"]
-        try:
-            p = subprocess.run(
-                cmd, cwd=workdir, capture_output=True, timeout=CONVERT_TIMEOUT, start_new_session=True
+        links = []
+        for index in range(doc.page_count):
+            for item in _page_links(doc[index]):
+                links.append({"page": index + 1, **item})
+        total = len(links)
+        payload = {
+            "total_pages": doc.page_count,
+            "count": total,
+            "links": links[:max_links],
+        }
+        if total > max_links:
+            payload["hinweis"] = (
+                f"Nur die ersten {max_links} von {total} Links werden gezeigt."
             )
-        except subprocess.TimeoutExpired:
-            raise ToolError(f"Markdown-Konvertierung: Zeitlimit von {CONVERT_TIMEOUT}s")
-        if p.returncode != 0:
-            raise ToolError(
-                "Markdown -> DOCX fehlgeschlagen: "
-                + (p.stderr or b"").decode("utf-8", "replace")[:300]
-            )
-
-        profile = os.path.join(workdir, "lo-profile")
-        try:
-            p = subprocess.run(
-                [
-                    "soffice",
-                    "--headless",
-                    "--norestore",
-                    f"-env:UserInstallation=file://{profile}",
-                    "--convert-to",
-                    "pdf",
-                    "--outdir",
-                    workdir,
-                    "input.docx",
-                ],
-                cwd=workdir,
-                capture_output=True,
-                timeout=CONVERT_TIMEOUT,
-                start_new_session=True,
-            )
-        except subprocess.TimeoutExpired:
-            raise ToolError(f"PDF-Konvertierung: Zeitlimit von {CONVERT_TIMEOUT}s")
-        if p.returncode != 0:
-            raise ToolError(
-                "DOCX -> PDF fehlgeschlagen: "
-                + (p.stderr or b"").decode("utf-8", "replace")[:300]
-            )
-
-        out = os.path.join(workdir, "input.pdf")
-        if not os.path.exists(out):
-            raise ToolError("PDF wurde nicht erzeugt.")
-        with open(out, "rb") as fh:
-            return fh.read()
+        return payload
     finally:
-        shutil.rmtree(workdir, ignore_errors=True)
+        doc.close()

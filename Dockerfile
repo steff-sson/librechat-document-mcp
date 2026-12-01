@@ -17,6 +17,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates \
         libxml2 \
         libxslt1.1 \
+        libpango-1.0-0 \
+        libpangoft2-1.0-0 \
+        libpangocairo-1.0-0 \
+        libfontconfig1 \
     && rm -rf /var/lib/apt/lists/*
 
 RUN python3 -m venv /opt/toolbox/.venv
@@ -30,11 +34,16 @@ RUN pip install --no-cache-dir \
         "docx-revisions>=0.1.5,<1" \
         "openpyxl>=3.1,<4" \
         "pymupdf>=1.24,<2" \
-        "lxml>=5,<7"
+        "lxml>=5,<7" \
+        "weasyprint>=62,<67"
 
 WORKDIR /opt/toolbox
 COPY server.py /opt/toolbox/server.py
 COPY tools/ /opt/toolbox/tools/
+COPY assets/ /opt/toolbox/assets/
+
+# Fontcache ins Image legen: der Container laeuft mit read_only-Root.
+RUN fc-cache -f
 
 RUN useradd --system --uid 10001 --create-home toolbox \
     && chown -R toolbox:toolbox /opt/toolbox

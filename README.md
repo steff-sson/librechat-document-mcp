@@ -52,9 +52,17 @@ einfacher abzusichern.
 
 | Werkzeug | Zweck |
 |---|---|
-| `pdf_read` | Text pro Seite; warnt bei Seiten ohne Textlayer (Scans) |
+| `pdf_read` | Text pro Seite, Linkanzahl; warnt bei Seiten ohne Textlayer (Scans) |
 | `pdf_render` | Seiten als **Bild** an das Modell – für Farben, Layout, Grafiken |
-| `md_to_pdf` | Markdown zu PDF |
+| `html_to_pdf` | **HTML + CSS zu PDF** über WeasyPrint: Seitenumbrüche, Zeilenlinien, Ränder, Schriftgrößen |
+| `md_to_pdf` | Markdown zu PDF – mit voller CSS-Kontrolle |
+| `pdf_links` | Link-Annotationen auslesen (Seite, URI, Position) – prüft Klickbarkeit ohne Sicht |
+
+### Textdateien
+
+| Werkzeug | Zweck |
+|---|---|
+| `text_write` | Schreibt `.md .txt .html .csv .css .json .yaml .xml .svg` als Download |
 
 ### Word
 
@@ -229,6 +237,32 @@ authentifizierten Download um. Die zwei naheliegenden Fehlversuche sind in
 [`docs/INSTALL.md`](docs/INSTALL.md#download-links) dokumentiert.
 
 ---
+
+## Eigene Gestaltung (`custom.css`)
+
+Markdown kann Zeilenlinien, Seitenumbrüche und Ränder nicht ausdrücken. Wer das
+braucht, gibt HTML und CSS – die Toolbox rendert mit WeasyPrint, einer echten
+Layout-Engine:
+
+```python
+html_to_pdf(html, css_file="custom.css", margin="15mm", font_size="9pt")
+md_to_pdf(markdown, css="tr { border-bottom: 0.5pt solid #999 }", page_size="A4")
+```
+
+Das CSS wird geschichtet, jede Stufe darf die vorige überschreiben:
+
+1. `assets/print-base.css` im Image (Tabellen, Schrift, `hyphens: manual`)
+2. `@page { size; margin }` und `body { font-size }` aus den Tool-Parametern
+3. `<style>` im übergebenen HTML
+4. `css` / `css_file` – gewinnt gegen alles außer Inline-Styles
+
+Unterstützt wird, was WeasyPrint nativ kann: `@page`, `page-break-*`,
+`border-collapse`, `table-layout: fixed`, `@bottom-center { content: counter(page) }`.
+`<a href>` wird zur klickbaren PDF-Link-Annotation – nachprüfbar über `pdf_links`.
+
+> **Kein Internet:** Externe Bilder und `@import`-URLs werden blockiert, damit
+> die Toolbox nicht als Sprungbrett ins interne Netz dient. Bilder als
+> `data:`-URI einbetten. Freigabe einzelner Hosts über `TOOLBOX_ASSET_HOSTS`.
 
 ## Sicherheit
 

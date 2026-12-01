@@ -18,7 +18,7 @@ import requests
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 
-from tools import docx_tools, pdf_tools, xlsx_tools, textstats_tools
+from tools import docx_tools, pdf_tools, render_tools, xlsx_tools, textstats_tools
 from mcp.server.fastmcp import Image
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -368,19 +368,197 @@ async def pdf_render(file_id: str, pages: str | None = None, dpi: int = 120):
     return out
 
 
-@mcp.tool()
-def md_to_pdf(markdown: str, filename: str = "dokument.pdf", title: str | None = None) -> str:
-    """Erstellt ein PDF aus Markdown (Ueberschriften, Listen, Tabellen, Fett)."""
-    pdf = pdf_tools._md_to_pdf(markdown, title)
-    name = pdf_tools_result_name(filename)
-    return _result_file(pdf, name, "application/pdf")
-
-
 def pdf_tools_result_name(name: str) -> str:
     base = os.path.basename(name or "dokument.pdf")
     if not base.lower().endswith(".pdf"):
         base = os.path.splitext(base)[0] + ".pdf"
     return base
+
+
+def _css_from_chat(css_file: str | None) -> str | None:
+    """Holt eine hochgeladene CSS-Datei (Name oder UUID) aus dem Chat."""
+    if not css_file:
+        return None
+    content, name = _download(css_file)
+    for encoding in ("utf-8-sig", "utf-8", "latin-1"):
+        try:
+            return content.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    raise RuntimeError(f"CSS-Datei '{name}' ist nicht als Text lesbar.")
+
+
+@mcp.tool()
+def html_to_pdf(
+    html: str,
+    filename: str = "dokument.pdf",
+    css: str | None = None,
+    css_file: str | None = None,
+    page_size: str = "A4",
+    margin: str | None = None,
+    font_size: str | None = None,
+    landscape: bool = False,
+    base_url: str | None = None,
+    title: str | None = None,
+) -> str:
+    """Erzeugt ein PDF aus HTML ueber eine echte Layout-Engine (WeasyPrint).
+
+    Fuer alles, was Layout betrifft: Seitenumbrueche, Zeilenlinien in Tabellen,
+    Schriftgroessen, Raender, Spaltenbreiten. Markdown kann das nicht ausdruecken.
+
+    html: vollstaendiges Dokument ODER Fragment (wird eingebettet).
+    css:  eigenes CSS als Text. Gewinnt gegen alle Voreinstellungen.
+    css_file: hochgeladene CSS-Datei (Dateiname oder UUID), z. B. custom.css.
+    page_size: A4 | A3 | A5 | Letter | Legal | "210mm 297mm", auch "A4 landscape".
+    margin: CSS-Shorthand, z. B. "15mm" oder "10mm 15mm". Standard 15mm.
+    font_size: z. B. "9pt" (setzt die Grundschrift des Textkoerpers).
+    base_url: Basis fuer relative Pfade. Nur freigegebene Hosts
+              (TOOLBOX_ASSET_HOSTS); sonst Bilder als data:-URI einbetten.
+
+    Wirksam ist alles, was WeasyPrint kann: @page, page-break-*, border-collapse,
+    table-layout: fixed, <a href> wird zur klickbaren PDF-Link-Annotation.
+    """
+    pdf, pages = render_tools.html_to_pdf(
+        html,
+        css=css,
+        css_file_css=_css_from_chat(css_file),
+        page_size=page_size,
+        margin=margin,
+        font_size=font_size,
+        landscape=landscape,
+        base_url=base_url,
+        title=title,
+    )
+    return _result_file(
+        pdf, pdf_tools_result_name(filename), "application/pdf", {"pages": pages}
+    )
+
+
+@mcp.tool()
+def md_to_pdf(
+    markdown: str,
+    filename: str = "dokument.pdf",
+    title: str | None = None,
+    css: str | None = None,
+    css_file: str | None = None,
+    page_size: str = "A4",
+    margin: str | None = None,
+    font_size: str | None = None,
+    landscape: bool = False,
+) -> str:
+    """Erzeugt ein PDF aus Markdown, mit voller CSS-Kontrolle.
+
+    Markdown wird zu HTML (pandoc) und dann wie html_to_pdf gerendert. Damit
+    funktionieren Tabellen als echte Tabellen, rohes HTML im Markdown bleibt
+    erhalten, und css/custom.css wirkt (Schriftgroesse, Raender, Zeilenlinien,
+    Seitenumbrueche).
+
+    css / css_file: eigene Gestaltung. css="tabelle tr { border-bottom: 0.5pt solid #999 }"
+    margin: "15mm" | "10mm 15mm" (Standard 15mm). font_size: "9pt".
+    """
+    pdf, pages = pdf_tools._md_to_pdf(
+        markdown,
+        title=title,
+        css=css,
+        css_file_css=_css_from_chat(css_file),
+        page_size=page_size,
+        margin=margin,
+        font_size=font_size,
+        landscape=landscape,
+    )
+    return _result_file(
+        pdf, pdf_tools_result_name(filename), "application/pdf", {"pages": pages}
+    )
+
+
+@mcp.tool()
+def pdf_links(file_id: str) -> str:
+    """Listet alle Link-Annotationen eines PDFs: Seite, Ziel-URI, Position.
+
+    Damit ist pruefbar, ob <a href> im PDF wirklich klickbar ist – ohne das
+    Dokument ansehen zu muessen. file_id = UUID oder Dateiname.
+    """
+    content, _ = _download(file_id)
+    return json.dumps(pdf_tools._pdf_links(content), ensure_ascii=False)
+
+
+# --------------------------------------------------------------------------
+# Textdateien (Markdown, HTML, CSV, TXT ...)
+# --------------------------------------------------------------------------
+
+TEXT_MIME = {
+    ".md": "text/markdown",
+    ".markdown": "text/markdown",
+    ".txt": "text/plain",
+    ".html": "text/html",
+    ".htm": "text/html",
+    ".csv": "text/csv",
+    ".css": "text/css",
+    ".json": "application/json",
+    ".yaml": "application/yaml",
+    ".yml": "application/yaml",
+    ".xml": "application/xml",
+    ".svg": "image/svg+xml",
+}
+
+TEXT_ENCODINGS = ("utf-8", "utf-8-sig", "latin-1", "iso-8859-15", "cp1252", "utf-16", "ascii")
+
+MAX_TEXT_BYTES = 5 * 1024 * 1024
+
+
+@mcp.tool()
+def text_write(
+    content: str,
+    filename: str = "dokument.txt",
+    encoding: str = "utf-8",
+    line_ending: str = "lf",
+) -> str:
+    """Schreibt eine Textdatei und gibt sie als Download zurueck.
+
+    Abgedeckt: .md .markdown .txt .html .htm .csv .css .json .yaml .yml .xml .svg
+    Der Inhalt wird unveraendert geschrieben (kein Umschreiben, keine Header).
+
+    encoding: utf-8 | utf-8-sig | latin-1 | iso-8859-15 | cp1252 | utf-16 | ascii
+    line_ending: "lf" (Standard) oder "crlf" – crlf z. B. fuer CSV in Excel.
+    """
+    suffix = os.path.splitext(filename or "")[1].lower()
+    if suffix not in TEXT_MIME:
+        raise RuntimeError(
+            f"Endung '{suffix or '(keine)'}' wird nicht unterstuetzt. "
+            "Erlaubt: " + ", ".join(sorted(TEXT_MIME))
+        )
+
+    enc = (encoding or "utf-8").strip().lower()
+    if enc not in TEXT_ENCODINGS:
+        raise RuntimeError(
+            f"encoding '{encoding}' wird nicht unterstuetzt. Erlaubt: "
+            + ", ".join(TEXT_ENCODINGS)
+        )
+
+    eol = (line_ending or "lf").strip().lower()
+    if eol not in ("lf", "crlf"):
+        raise RuntimeError("line_ending muss 'lf' oder 'crlf' sein.")
+
+    text = (content or "").replace("\r\n", "\n").replace("\r", "\n")
+    if eol == "crlf":
+        text = text.replace("\n", "\r\n")
+
+    try:
+        data = text.encode(enc)
+    except UnicodeEncodeError as exc:
+        raise RuntimeError(
+            f"Inhalt ist nicht als {enc} darstellbar ({exc.reason}). "
+            "utf-8 verwenden."
+        )
+    if len(data) > MAX_TEXT_BYTES:
+        raise RuntimeError(
+            f"Text ist groesser als {MAX_TEXT_BYTES // (1024 * 1024)} MB."
+        )
+
+    mime = TEXT_MIME[suffix]
+    if mime.startswith("text/"):
+        mime = f"{mime}; charset={enc}"
+    return _result_file(data, os.path.basename(filename), mime)
 
 
 # --------------------------------------------------------------------------

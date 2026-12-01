@@ -299,3 +299,53 @@ docker compose rm -f toolbox
 Dann den `toolbox`-Block aus der Compose-Datei und `librechat.yaml` entfernen,
 `docker compose restart api`. Erzeugte Dateien bleiben als normale Uploads
 erhalten und lassen sich wie gewohnt löschen.
+
+---
+
+## PDF-Layout und eigenes CSS
+
+`md_to_pdf` rendert über WeasyPrint (pandoc → HTML → WeasyPrint). Der frühere
+Weg über DOCX und LibreOffice ist entfallen, weil dabei Tabellenstruktur,
+Zeilenlinien und jedes CSS verloren gingen.
+
+Eigene Vorgaben lassen sich mitschicken:
+
+```python
+md_to_pdf(markdown, css_file="haus.css", margin="12mm 15mm", font_size="9pt")
+html_to_pdf(html, page_size="A4 landscape", margin="10mm")
+```
+
+`css_file` nimmt den Dateinamen oder die UUID einer im Chat hochgeladenen
+CSS-Datei – dieselbe Auflösung wie bei allen anderen Werkzeugen.
+
+Für Sonderfälle stehen die Paged-Media-Regeln offen:
+
+```css
+@page { size: A4; margin: 15mm; }
+@page { @bottom-center { content: "Seite " counter(page) " von " counter(pages); font-size: 8pt; } }
+table { border-collapse: collapse; table-layout: fixed; }
+tr { border-bottom: 0.5pt solid #999; }
+```
+
+**Bilder:** Die Toolbox hat kein Internet. Externe URLs werden über den
+`url_fetcher` blockiert; Bilder müssen als `data:`-URI im HTML stehen.
+Einzelne Hosts lassen sich über `TOOLBOX_ASSET_HOSTS` freigeben (Komma-Liste).
+
+**Prüfen statt ansehen:** `pdf_links` liefert Seite, URI und Rect jeder
+Link-Annotation, `pdf_read` die Linkanzahl pro Seite. Damit ist die Klickbarkeit
+eines `<a href>` deterministisch nachweisbar.
+
+**Deployment aus `~/docker`:**
+
+```bash
+cd ~/docker
+docker compose build toolbox
+docker compose up -d --no-deps toolbox
+```
+
+Die Wurzel-Compose bindet `LibreChat/docker-compose.yaml` per `include:` ein;
+nur so stimmt der Projektname (`docker`) und damit das Image-Tag `docker-toolbox`.
+
+**Neue Werkzeuge im Agenten:** Nach dem Rebuild die Tool-Liste des Agenten
+ergänzen (`html_to_pdf_mcp_toolbox`, `pdf_links_mcp_toolbox`,
+`text_write_mcp_toolbox`) und einen **neuen Chat** beginnen.
