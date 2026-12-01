@@ -261,9 +261,15 @@ Stufen 3 und 4 als `<style>` ins Dokument (**Autor-Origin**). Autor schlägt Use
 unabhängig von der Spezifität: `tr { border-bottom: 0.5pt }` schlägt auch das
 spezifischere `table tr { border-top }` aus dem Haus-CSS.
 
-Haus-Look abschalten: Umgebungsvariable `TOOLBOX_HOUSE_CSS` leeren. Die
-Basis- und Haus-Sheets dürfen kein `!important` enthalten – ein `!important`
+Haus-Look abschalten: `style="plain"` im Aufruf (nur technische Grundlage)
+oder global über eine leere Umgebungsvariable `TOOLBOX_HOUSE_CSS`. `plain` ist
+nötig, wenn eigenes CSS die Tabellenrahmen vollständig selbst bestimmt – bei
+`border-collapse: collapse` gewinnt sonst die breitere Zellgrenze des Haus-CSS.
+
+Die Basis- und Haus-Sheets dürfen kein `!important` enthalten – ein `!important`
 im User-Origin wäre für Aufrufer-CSS unschlagbar.
+
+Details, Messwerte und Grenzen: [`docs/PDF.md`](docs/PDF.md).
 
 Unterstützt wird, was WeasyPrint nativ kann: `@page`, `page-break-*`,
 `border-collapse`, `table-layout: fixed`, `@bottom-center { content: counter(page) }`.
@@ -329,6 +335,7 @@ MCP-Clients wäre nur der Ein-/Ausgabeteil anzupassen.
 ## Dokumentation
 
 - [`docs/INSTALL.md`](docs/INSTALL.md) – Schritt für Schritt, Stolperfallen, Konfiguration
+- [`docs/PDF.md`](docs/PDF.md) – Renderer, CSS-Rangfolge, Haus-Look, Grenzen
 - [`docs/SECURITY.md`](docs/SECURITY.md) – Bedrohungsmodell und Restrisiko
 
 ---

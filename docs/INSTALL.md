@@ -349,3 +349,22 @@ nur so stimmt der Projektname (`docker`) und damit das Image-Tag `docker-toolbox
 **Neue Werkzeuge im Agenten:** Nach dem Rebuild die Tool-Liste des Agenten
 ergänzen (`html_to_pdf_mcp_toolbox`, `pdf_links_mcp_toolbox`,
 `text_write_mcp_toolbox`) und einen **neuen Chat** beginnen.
+
+**Haus-Look:** `assets/print-gew.css` ist der verbindliche Look und gilt
+automatisch. Eigenes CSS (`css`, `css_file`) gewinnt immer – die Rangfolge läuft
+über CSS-Origins, nicht über Spezifität. Abschalten mit `style="plain"` oder
+`TOOLBOX_HOUSE_CSS=""`.
+
+**Prüfen statt ansehen:**
+
+```bash
+docker exec -i -e PYTHONPATH=/opt/toolbox toolbox python3 /dev/stdin \
+  < tests/acceptance_pdf.py
+docker exec -i -e PYTHONPATH=/opt/toolbox toolbox python3 /dev/stdin \
+  < tests/acceptance_house_css.py
+```
+
+Ohne `-i` liest `python3 /dev/stdin` ein leeres Skript und der Test besteht
+still, ohne zu laufen.
+
+Vollständige Beschreibung: [`PDF.md`](PDF.md).
